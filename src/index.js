@@ -1302,6 +1302,9 @@ client.on(Events.MessageCreate, async (message) => {
 
     const content = message.content.toLowerCase();
 
+    // Do not trigger keyword replies for GIF links/files or colon-wrapped emoji.
+    if (content.includes('www') || content.endsWith('.gif') || /:[^\s:]+:/.test(content)) return;
+
     for (const trigger of triggers) { //iterate through all triggers and check if any match the message content
         if (trigger.ast && evaluate(trigger.ast, content)) { //check if the message content matches the trigger's expression
             await message.reply(trigger.replies[Math.floor(Math.random() * trigger.replies.length)]); //reply with a random response from the trigger's replies array

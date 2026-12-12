@@ -34,7 +34,7 @@
         replies: ["Calm down, Tourette-tard!"]
     },
     {
-        expression: "'arse*' || 'ass*' || 'bastard' || 'bitch' || 'bullshit' || 'crap' || 'cunt' || 'dumbass' || 'fuck*' || 'shit' || 'shut up'",
+        expression: "'arse*' || 'asshole' || 'ass' || 'bastard' || 'bitch' || 'bullshit' || 'crap' || 'cunt' || 'dumbass' || 'fuck*' || 'shit' || 'shut up'",
         replies: ["Hey, don't swear!"]
     },
     {
@@ -82,7 +82,7 @@
         replies: ["Did someone say Kiara catch?", "I got it? Please praise me!"]
     },
     {
-        expression: "kiara && good && (boy || girl)",
+        expression: "kiara && good && (boy || girl || thing)",
         replies: ["NONONONONONO WAYY!!! SOMEONE FINALLY COMPLIMENTED MEE!!!! **EEEPPP**.", "Lame.",
             "I LOVEY OU SO MUCH!!! (if owner allows <3)"]
     },
@@ -91,15 +91,11 @@
         replies: ["Did someone mention a cat?", "Where!", "Take a photo!", "Don't forget to pet it!"]
     },
     {
-        expression: "*cat*",
-        replies: ["CAT! Aw-:<. False alarm, its just a word in a word..."]
-    },
-    {
-        expression: "kiara && (what || why || how || when)",
+        expression: "kiara && (what || why || how || when || answer || where || '?')",
         replies: ["Yes", "No", "Idk", "You should ask my owner", "Why are you asking me???", "Maybe", "I hope not", "Mhm", "I don't think so", "I miss my owner...", "I'd rather not answer that", "Gosh you are weird", "Yeah, definitely no", "OMG YES", "I'm calling the police", "WHAT", "Hmmmm...", "Hmpf!", "*slowly backs away*"]
     },
 	  {
-        expression: "job",
+        expression: "praca || práca || zamestnanie",
         replies: ["AH! You scared me. Please, censor that triggering word."]
     },
     {
