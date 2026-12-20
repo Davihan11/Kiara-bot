@@ -1,7 +1,7 @@
 //imports and setup - this is the "main" file that gets everything running
 
 require('dotenv').config({ path: './.env' }); //load the .env file so we can use the secrets inside it
-const { Client, Events, GatewayIntentBits, REST, Routes, SlashCommandBuilder, Partials, ChannelType, MessageFlags, ButtonBuilder, ButtonStyle, ActionRowBuilder } = require('discord.js'); //everything for talking to Discord
+const { Client, Events, GatewayIntentBits, REST, Routes, SlashCommandBuilder, Partials, ChannelType, MessageFlags, ButtonBuilder, ButtonStyle, ActionRowBuilder, PermissionFlagsBits } = require('discord.js'); //everything for talking to Discord
 const cron = require('node-cron'); //for scheduled posts (foxes, cats, QOTD...)
 const axios = require('axios'); //for making web requests
 const fs = require('fs'); //for reading/writing files
@@ -59,8 +59,9 @@ const client = new Client({
         GatewayIntentBits.GuildMessages, //messages in servers
         GatewayIntentBits.MessageContent, //the actual text of messages
         GatewayIntentBits.DirectMessages, //DMs
+        GatewayIntentBits.GuildMessageReactions, //reaction roles
     ],
-    partials: [Partials.Channel] //needed to receive DMs
+    partials: [Partials.Channel, Partials.Message, Partials.Reaction, Partials.User] //DMs and reactions on uncached messages
 });
 
 //random responses the bot picks from when someone pings it (or DMs it)
@@ -166,7 +167,8 @@ function loadMemory() {
         qotd: { channelId: QOTD_CHANNEL_ID, schedule: '0 14 * * *', lastChannelId: null, lastMessageId: null }, //questions at 2 PM
         quote: { channelId: QUOTE_CHANNEL_ID, schedule: '0 2 * * *' }, //quotes at 2 AM
         wordle: { channelId: null },
-        calculus: { channelId: null, index: 0 }
+        calculus: { channelId: null, index: 0 },
+        reactionRoles: []
     };
 }
 
@@ -216,6 +218,9 @@ function saveQuoteCache(candidates) {
 
 //load the settings once at startup, we keep them in this "memory" object
 const memory = loadMemory();
+if (!Array.isArray(memory.reactionRoles)) memory.reactionRoles = [];
+
+const REACTION_ROLE_EMOJI = '✅';
 
 //shortcut object for the channels and schedules we currently use
 //"memory" is for saving to disk, "config" is the handy version for the code below
@@ -312,6 +317,27 @@ const setupCalculusQOTD = new SlashCommandBuilder()
     .addChannelOption(opt =>
         opt.setName('channel')
            .setDescription('Channel to post questions in')
+           .setRequired(true)
+    );
+
+const setupRoleCommand = new SlashCommandBuilder()
+    .setName('setuprole')
+    .setDescription('Create a reaction-role message (owner only)')
+    .addStringOption(opt =>
+        opt.setName('message')
+           .setDescription('Message to post')
+           .setRequired(true)
+           .setMaxLength(1800)
+    )
+    .addChannelOption(opt =>
+        opt.setName('channel')
+           .setDescription('Channel to post the message in')
+           .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+           .setRequired(true)
+    )
+    .addRoleOption(opt =>
+        opt.setName('role')
+           .setDescription('Role granted by reacting with ✅')
            .setRequired(true)
     );
 
@@ -876,6 +902,30 @@ function setScheduleQuote(expression) {
     console.log(`Quote schedule updated to "${expression}" (Europe/Bratislava)`);
 }
 
+async function handleReactionRole(reaction, user, addRole) {
+    if (user.bot || !reaction.message.guildId || reaction.emoji.name !== REACTION_ROLE_EMOJI) return;
+
+    const setup = memory.reactionRoles.find(entry => entry.messageId === reaction.message.id && entry.guildId === reaction.message.guildId);
+    if (!setup) return;
+
+    try {
+        if (reaction.partial) await reaction.fetch();
+        if (reaction.message.partial) await reaction.message.fetch();
+
+        const member = await reaction.message.guild.members.fetch(user.id);
+        if (addRole) {
+            await member.roles.add(setup.roleId, 'Reaction role added');
+        } else {
+            await member.roles.remove(setup.roleId, 'Reaction role removed');
+        }
+    } catch (err) {
+        console.error(`Failed to ${addRole ? 'add' : 'remove'} reaction role for ${user.id}:`, err.message);
+    }
+}
+
+client.on(Events.MessageReactionAdd, (reaction, user) => handleReactionRole(reaction, user, true));
+client.on(Events.MessageReactionRemove, (reaction, user) => handleReactionRole(reaction, user, false));
+
 //ClientReady fires when the bot is logged in and ready to work
 client.once(Events.ClientReady, async (readyClient) => {
     console.log(`Logged in as ${readyClient.user.tag}`);
@@ -901,7 +951,7 @@ client.once(Events.ClientReady, async (readyClient) => {
                 scheduleCommandCat.toJSON(), setupCommandQOTD.toJSON(), scheduleCommandQOTD.toJSON(), 
                 setupCommandQuote.toJSON(), scheduleCommandQuote.toJSON(), setupWordleCommand.toJSON(), 
                 wordleStatsCommand.toJSON(), wordleScanCommand.toJSON(), wordleSyncCommand.toJSON(), 
-                wordleHideCommand.toJSON(), latex.command.toJSON(), setupCalculusQOTD.toJSON(), answerCommand.toJSON(), scheduleCalculusCommand.toJSON()] }
+                wordleHideCommand.toJSON(), latex.command.toJSON(), setupCalculusQOTD.toJSON(), answerCommand.toJSON(), scheduleCalculusCommand.toJSON(), setupRoleCommand.toJSON()] }
         );
         console.log('Slash commands registered to guild instantly!');
     } catch (err) {
@@ -1000,6 +1050,68 @@ client.on(Events.InteractionCreate, async (interaction) => {
             content: 'You are such a **baaaad** *girl/boy/paw*~. Go fetch me some water to splash you with.',
             ephemeral: false
         });
+    }
+
+    if (commandName === 'setuprole') {
+        const messageContent = interaction.options.getString('message', true);
+        const channel = interaction.options.getChannel('channel', true);
+        const role = interaction.options.getRole('role', true);
+
+        if (!interaction.guild || !role || role.guild.id !== interaction.guild.id || channel.guildId !== interaction.guild.id) {
+            return interaction.reply({ content: 'Please choose a channel in this server.', ephemeral: true });
+        }
+
+        if (role.managed || role.id === interaction.guild.id) {
+            return interaction.reply({ content: 'That role cannot be assigned by a bot.', ephemeral: true });
+        }
+
+        let botMember;
+        try {
+            botMember = interaction.guild.members.me || await interaction.guild.members.fetchMe();
+        } catch (err) {
+            console.error('Failed to fetch bot member for reaction-role setup:', err);
+            return interaction.reply({ content: 'I could not verify my permissions. Please try again.', ephemeral: true });
+        }
+
+        if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+            return interaction.reply({ content: 'I need the **Manage Roles** permission to set up reaction roles.', ephemeral: true });
+        }
+
+        if (botMember.roles.highest.comparePositionTo(role) <= 0) {
+            return interaction.reply({ content: 'Please move my role above the selected role in the server role list.', ephemeral: true });
+        }
+
+        const permissions = channel.permissionsFor(botMember);
+        if (!permissions || !permissions.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.AddReactions, PermissionFlagsBits.ReadMessageHistory])) {
+            return interaction.reply({ content: 'I need **View Channel**, **Send Messages**, **Add Reactions**, and **Read Message History** in that channel.', ephemeral: true });
+        }
+
+        try {
+            const message = await channel.send({
+                content: `${messageContent}\n\nReact with ${REACTION_ROLE_EMOJI} to get ${role}. Remove your reaction to remove the role.`,
+                allowedMentions: { parse: [], roles: [role.id] }
+            });
+
+            try {
+                await message.react(REACTION_ROLE_EMOJI);
+            } catch (err) {
+                await message.delete().catch(deleteErr => console.error('Failed to clean up reaction-role message:', deleteErr.message));
+                throw err;
+            }
+
+            memory.reactionRoles.push({
+                guildId: interaction.guild.id,
+                channelId: channel.id,
+                messageId: message.id,
+                roleId: role.id
+            });
+            saveMemory(memory);
+
+            return interaction.reply({ content: `Reaction role created in ${channel} for ${role}.`, ephemeral: true, allowedMentions: { parse: [] } });
+        } catch (err) {
+            console.error('Failed to create reaction role:', err);
+            return interaction.reply({ content: `Failed to create the reaction role: ${err.message}`, ephemeral: true });
+        }
     }
 
     if (commandName === 'setupfox') { //save which channel foxes go to

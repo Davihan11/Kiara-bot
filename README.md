@@ -11,6 +11,7 @@ A little Discord bot I made for my own server. It posts daily stuff, keeps track
 - **Question of the day** — pulls an icebreaker question each day so people actually talk
 - **Daily quote** — posts a quote once a day, cached so it's not hammering the API
 - **Wordle scoreboard** — watches the Wordle bot's results messages, parses everyone's scores, and keeps a running leaderboard with streaks and per-user stats
+- **Reaction roles** — lets members add or remove a configured role with a ✅ reaction
 - **Ping responses** — if you @ the bot it replies with one of ~50 random snarky/cute lines. Some of them are unhinged. That's on purpose.
 
 ## Commands
@@ -23,6 +24,7 @@ Most of these are owner-only because I don't want random people messing with the
 | `/setupcat` / `/schedulecat` | Same for cats |
 | `/setupqotd` / `/scheduleqotd` | Same for the daily question |
 | `/setupquote` / `/schedulequote` | Same for the daily quote |
+| `/setuprole message channel role` | Post a message that grants/removes the selected role when its ✅ reaction is added/removed |
 | `/setupwordle` | Tell the bot which channel the Wordle results get posted in |
 | `/wordlestats` | Show the leaderboard, or detailed stats for one person |
 | `/wordlescan` | Backfill old results by scanning channel history |
@@ -62,6 +64,8 @@ BOT_EMAIL=your email (goes in the user agent)
 4. `node src/index.js`
 
 Settings get saved to `data/memory.json` so they survive restarts. Wordle data lives in `data/wordle-data.js`.
+
+Reaction roles require the **Manage Roles** permission, and Kiara's highest role must be above the role being assigned. She also needs permission to view and post in the selected channel, read its history, and add reactions.
 
 ## Notes
 

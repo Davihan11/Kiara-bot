@@ -23,7 +23,7 @@ Everything is CommonJS. No build step, no database — state lives in JSON files
 
 1. `dotenv` loads `.env`. All env vars are destructured at the top of the file.
 2. `loadMemory()` reads `data/memory.json`. If it's missing or broken, defaults are used (channels from env, hardcoded cron schedules).
-3. A single `discord.js` `Client` is created with `Guilds`, `GuildMessages`, `MessageContent`, and `DirectMessages` intents, plus `Partials.Channel` (needed to receive DMs).
+3. A single `discord.js` `Client` is created with `Guilds`, `GuildMessages`, `MessageContent`, `DirectMessages`, and `GuildMessageReactions` intents. Channel, message, reaction, and user partials support DMs and reactions on messages sent before a restart.
 4. `setupWordle(client, memory, saveMemory)` registers the Wordle message listener.
 5. On `ClientReady`:
    - **Security sweep** — any guild the bot is in that isn't listed in `SERVER_ID` gets left immediately. Same check runs on `GuildCreate` (new invites).
@@ -40,7 +40,8 @@ Everything is CommonJS. No build step, no database — state lives in JSON files
   "cat":   { "channelId": "...", "schedule": "0 20 * * *" },
   "qotd":  { "channelId": "...", "schedule": "0 14 * * *", "lastChannelId": "...", "lastMessageId": "..." },
   "quote": { "channelId": "...", "schedule": "0 2 * * *" },
-  "wordle": { "channelId": "..." }
+  "wordle": { "channelId": "..." },
+  "reactionRoles": [ { "guildId": "...", "channelId": "...", "messageId": "...", "roleId": "..." } ]
 }
 ```
 
@@ -79,6 +80,12 @@ Posts an "ancient quote" — a real message from the server that's at least 6 mo
 - Candidates are stored as `{ id, channelId, authorId }` only — **message text is never written to disk**. The cache lives in `data/quote-cache.json` with a 14-day TTL (`QUOTE_CACHE_TTL_MS`).
 - `getValidQuote()` picks a random candidate and re-fetches it live from the API to verify it still exists. If the message/channel is gone (error 10008/10003) it's purged from the cache. If the author's account is deleted, **all** candidates from that author are purged (GDPR handling).
 - The post quotes the message content with `>` prefixes, credits the author, and adds a "View original" link button.
+
+## Reaction roles
+
+`/setuprole message channel role` is owner-only. It posts the supplied message in the selected text or announcement channel, adds a ✅ reaction, and stores the guild, channel, message, and role IDs in `memory.reactionRoles`. Adding the reaction grants the role; removing it removes the role. Partial reactions and messages are fetched so saved setups continue working after restarts.
+
+Setup rejects managed roles and roles at or above Kiara's highest role. Kiara needs **Manage Roles**, plus **View Channel**, **Send Messages**, **Add Reactions**, and **Read Message History** in the destination channel. The posted message allows only the selected role mention; arbitrary user-supplied mentions are disabled.
 
 ## Wordle tracking (`src/wordle.js` + `data/wordle-data.js`)
 
